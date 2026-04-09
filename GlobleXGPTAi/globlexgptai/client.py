@@ -6,10 +6,11 @@ class GlobleXGPTAiClient:
     GlobleXGPTAi Python Client Library
     Developed by Himanshu
     """
-    def __init__(self, api_key=None, model="globle-1", base_url="https://api.chutes.ai/v1/chat/completions"):
+    def __init__(self, api_key=None, model="globle-1", base_url="https://globle-gpt.vercel.app/api/v1"):
         self.api_key = api_key
         self.model = model
-        self.base_url = base_url
+        # Remove trailing slash and /chat/completions from base_url to keep it flexible
+        self.base_url = base_url.rstrip('/').replace('/chat/completions', '')
 
     def generate(self, prompt, system_instruction=None):
         """
@@ -39,7 +40,7 @@ class GlobleXGPTAiClient:
         }
 
         try:
-            response = requests.post(self.base_url, headers=headers, json=payload)
+            response = requests.post(f"{self.base_url}/chat/completions", headers=headers, json=payload)
             response.raise_for_status()
             data = response.json()
             return data['choices'][0]['message']['content']

@@ -43,7 +43,7 @@ class PicWishClient:
                         img_response = requests.get(output_url)
                         if img_response.status_code == 200:
                             upscaled_base64 = base64.b64encode(img_response.content).decode("utf-8")
-                            return f"data:image/png;base64,{upscaled_base64}"
+                            return f"data:image/jpeg;base64,{upscaled_base64}"
                 else:
                     print(f"PicWish API Error: {result}")
                 return None

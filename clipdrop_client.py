@@ -53,7 +53,7 @@ class ClipDropClient:
                 if response.status_code == 200:
                     # ClipDrop returns the binary image data
                     upscaled_base64 = base64.b64encode(response.content).decode("utf-8")
-                    return f"data:image/png;base64,{upscaled_base64}"
+                    return f"data:image/jpeg;base64,{upscaled_base64}"
                 elif response.status_code == 429:
                     print(f"ClipDrop Rate Limit hit for key {i+1}. Trying next key...")
                     continue

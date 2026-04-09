@@ -155,117 +155,113 @@ class VoiceAssistant {
         }
     }
 
-    speak(text) {
-        if (!this.synthesis) {
-            console.error("VoiceAssistant: Synthesis not available");
-            return;
-        }
-
-        // Cancel any ongoing speech
-        this.synthesis.cancel();
-
+    async speak(text, lang = 'en') {
         if (!text) {
             console.warn("VoiceAssistant: No text to speak");
             return;
         }
 
+        // Cancel any ongoing speech (browser or audio element)
+        if (this.synthesis) this.synthesis.cancel();
+        if (this.audio) {
+            this.audio.pause();
+            this.audio = null;
+        }
+
         const cleanedText = this.cleanText(text);
-        console.log("VoiceAssistant: Preparing to speak:", cleanedText.substring(0, 50) + "...");
+        console.log(`VoiceAssistant: Preparing to speak (${lang}):`, cleanedText.substring(0, 50) + "...");
 
-        const utterance = new SpeechSynthesisUtterance(cleanedText);
+        try {
+            // Priority 1: Use Backend TTS (Better quality, supports Hindi properly)
+            const response = await fetch('/tts', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ text: cleanedText, lang: lang })
+            });
 
-        // Ensure voices are loaded
-        if (this.voices.length === 0) {
-            this.voices = this.synthesis.getVoices();
-        }
-
-        const preferredEnglishVoices = [
-            'Microsoft Aria Online (Natural)',
-            'Microsoft Jenny Online (Natural)',
-            'Google US English',
-            'Google UK English Female',
-            'Google English (India)',
-            'Microsoft Neerja Online (Natural)',
-            'Samantha',
-            'Microsoft Zira'
-        ];
-
-        const preferredHindiVoices = [
-            'Microsoft Swara Online (Natural)',
-            'Google Hindi',
-            'Microsoft Madhur Online (Natural)',
-            'hi-IN',
-            'Hindi India'
-        ];
-
-        // Simple check: if text contains Hindi characters, use Hindi voice
-        const isHindi = /[\u0900-\u097F]/.test(cleanedText);
-        let selectedVoice = null;
-
-        if (isHindi) {
-            console.log("🇮🇳 Hindi text detected, searching for Hindi voice...");
-            for (const name of preferredHindiVoices) {
-                selectedVoice = this.voices.find(v => v.name.includes(name) || v.lang.includes('hi-IN'));
-                if (selectedVoice) break;
+            const data = await response.json();
+            if (data.success && data.audio) {
+                console.log("✅ VoiceAssistant: Using Backend TTS audio");
+                this.audio = new Audio(data.audio);
+                this.audio.play();
+                return;
+            } else {
+                throw new Error(data.error || "Backend TTS failed");
             }
-            utterance.lang = 'hi-IN';
-        } else {
-            // Try to find the best English voice
-            for (const name of preferredEnglishVoices) {
-                selectedVoice = this.voices.find(v => v.name.includes(name));
-                if (selectedVoice) break;
+        } catch (error) {
+            console.warn("⚠️ VoiceAssistant: Backend TTS failed, falling back to Browser Synthesis:", error);
+            
+            if (!this.synthesis) {
+                console.error("VoiceAssistant: Synthesis not available");
+                return;
             }
-            utterance.lang = 'en-US';
-        }
 
-        // Fallback: search for any "Natural" or "Female" voice if still no match
-        if (!selectedVoice) {
-            selectedVoice = this.voices.find(v =>
-                (v.lang.startsWith('en') || v.lang.startsWith('hi')) &&
-                (v.name.includes('Natural') || v.name.includes('Online') || v.name.includes('Female'))
-            );
-        }
+            const utterance = new SpeechSynthesisUtterance(cleanedText);
 
-        if (!selectedVoice) {
-            selectedVoice = this.voices.find(v => v.lang.startsWith(isHindi ? 'hi' : 'en'));
-        }
+            // Ensure voices are loaded
+            if (this.voices.length === 0) {
+                this.voices = this.synthesis.getVoices();
+            }
 
-        if (selectedVoice) {
-            utterance.voice = selectedVoice;
-            console.log(`✅ VoiceAssistant: Using ${isHindi ? 'Hindi' : 'English'} voice:`, selectedVoice.name);
-        } else {
-            console.warn("VoiceAssistant: No matching voice found, using default");
-        }
+            const preferredEnglishVoices = [
+                'Microsoft Aria Online (Natural)',
+                'Microsoft Jenny Online (Natural)',
+                'Google US English',
+                'Google UK English Female',
+                'Google English (India)',
+                'Microsoft Neerja Online (Natural)',
+                'Samantha',
+                'Microsoft Zira'
+            ];
 
-        // Smooth and pleasant voice settings
-        if (isHindi) {
-            utterance.rate = 0.9;  // Hindi sounds better slightly slower
-            utterance.pitch = 1.0; // Keep natural pitch for Hindi
-        } else {
-            utterance.rate = 0.95;
-            utterance.pitch = 1.15;
-        }
-        utterance.volume = 1.0;
+            const preferredHindiVoices = [
+                'Microsoft Swara Online (Natural)',
+                'Google Hindi',
+                'Microsoft Madhur Online (Natural)',
+                'hi-IN',
+                'Hindi India'
+            ];
 
-        utterance.onstart = () => {
-            console.log("VoiceAssistant: Speaking started...");
-        };
+            // Simple check: if text contains Hindi characters or lang is hi
+            const isHindiText = /[\u0900-\u097F]/.test(cleanedText) || lang === 'hi';
+            let selectedVoice = null;
 
-        utterance.onend = () => {
-            console.log("VoiceAssistant: Speaking finished.");
-            this.currentUtterance = null;
-        };
+            if (isHindiText) {
+                console.log("🇮🇳 Hindi text detected, searching for Hindi voice...");
+                for (const name of preferredHindiVoices) {
+                    selectedVoice = this.voices.find(v => v.name.includes(name) || v.lang.includes('hi-IN'));
+                    if (selectedVoice) break;
+                }
+                utterance.lang = 'hi-IN';
+            } else {
+                // Try to find the best English voice
+                for (const name of preferredEnglishVoices) {
+                    selectedVoice = this.voices.find(v => v.name.includes(name));
+                    if (selectedVoice) break;
+                }
+                utterance.lang = 'en-US';
+            }
 
-        utterance.onerror = (e) => {
-            console.error("VoiceAssistant: Synthesis Error:", e);
-        };
+            if (!selectedVoice) {
+                selectedVoice = this.voices.find(v => v.lang.startsWith(isHindiText ? 'hi' : 'en'));
+            }
 
-        // Important: keep a reference to prevent garbage collection
-        this.currentUtterance = utterance;
+            if (selectedVoice) {
+                utterance.voice = selectedVoice;
+                console.log(`✅ VoiceAssistant: Using ${isHindiText ? 'Hindi' : 'English'} voice:`, selectedVoice.name);
+            }
 
-        // Use a small timeout to ensure cancel() has taken effect in some browsers
-        setTimeout(() => {
+            if (isHindiText) {
+                utterance.rate = 0.9;
+                utterance.pitch = 1.0;
+            } else {
+                utterance.rate = 0.95;
+                utterance.pitch = 1.15;
+            }
+            utterance.volume = 1.0;
+
+            this.currentUtterance = utterance;
             this.synthesis.speak(utterance);
-        }, 50);
+        }
     }
 }

@@ -1,4 +1,4 @@
-﻿from dotenv import load_dotenv
+from dotenv import load_dotenv
 import os
 load_dotenv()
 
@@ -97,6 +97,26 @@ try:
     from replicate_client import ReplicateClient
 except Exception as _e:
     print(f"[WARN] ReplicateClient import failed: {_e}"); ReplicateClient = None
+
+try:
+    from image_enhancer import ImageEnhancer
+except Exception as _e:
+    print(f"[WARN] ImageEnhancer import failed: {_e}"); ImageEnhancer = None
+
+try:
+    from tts_service import GlobleTTSService
+except Exception as _e:
+    print(f"[WARN] GlobleTTSService import failed: {_e}"); GlobleTTSService = None
+
+try:
+    from last_tier_generator import LastTierGenerator
+except Exception as _e:
+    print(f"[WARN] LastTierGenerator import failed: {_e}"); LastTierGenerator = None
+
+try:
+    from hindi_tts_service import HindiTTSService
+except Exception as _e:
+    print(f"[WARN] HindiTTSService import failed: {_e}"); HindiTTSService = None
 
 try:
     from github_client import GitHubClient
@@ -308,6 +328,11 @@ logo_dev_keys = [{"pk": os.getenv(f"LOGO_DEV_PUBLISHABLE_KEY{'_' + str(i) if i >
 logo_dev_keys = [kp for kp in logo_dev_keys if kp.get("pk")]
 logo_dev_assistant = safe_init("Logo.dev", lambda: LogoDevClient(logo_dev_keys)) if logo_dev_keys else None
 
+# Usage Limits & Models
+FREE_IMAGE_LIMIT = int(os.getenv("FREE_IMAGE_LIMIT", 5))
+FREE_VIDEO_LIMIT = int(os.getenv("FREE_VIDEO_LIMIT", 2))
+VEO_MODEL = os.getenv("VEO_MODEL", "veo3")
+
 # Razorpay Configuration
 razorpay_client = safe_init("Razorpay", lambda: razorpay.Client(auth=(RAZORPAY_KEY_ID, RAZORPAY_KEY_SECRET))) if RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET else None
 
@@ -323,37 +348,40 @@ def get_tier_client(index, fallback=None):
         pass
     return fallback or gemini
 
-# Tier 1-5: OpenRouter
+# --- TIER INITIALIZATION (SPEED PRIORITIZED) ---
+
+# Tier 1, 3, 5, 7: Groq (ULTRA FAST)
+for i, suffix, t_num in [(1, "", 1), (3, "_2", 3), (5, "_3", 5), (7, "_4", 7)]:
+    key = os.getenv(f"GROQ_API_KEY{suffix}")
+    if key: safe_init(f"Tier {t_num}", lambda: ai_tiers.append({"client": GroqClient(key, os.getenv(f"GROQ_MODEL{suffix}")), "name": f"Tier {t_num} (Groq)", "tier": t_num}))
+
+# Tier 2, 4, 6, 8, 9: OpenRouter
 for i in range(1, 6):
     key = os.getenv(f"OPENROUTER_API_KEY{'_' + str(i) if i > 1 else ''}")
     model = os.getenv(f"OPENROUTER_MODEL{'_' + str(i) if i > 1 else ''}")
+    t_num = [2, 4, 6, 8, 9][i-1]
     if key and "your_api_key" not in key:
-        safe_init(f"Tier {i}", lambda: ai_tiers.append({"client": OpenRouterClient(key, model), "name": f"Tier {i} (OR)", "tier": i}))
+        safe_init(f"Tier {t_num}", lambda: ai_tiers.append({"client": OpenRouterClient(key, model), "name": f"Tier {t_num} (OR)", "tier": t_num}))
 
-# Tier 6: Gemini
-safe_init("Tier 6", lambda: ai_tiers.append({"client": GeminiClient(os.getenv("GEMINI_API_KEY_6") or API_KEY), "name": "Tier 6 (Gemini)", "tier": 6}))
+# Tier 10: Gemini (Reliable Default)
+safe_init("Tier 10", lambda: ai_tiers.append({"client": GeminiClient(os.getenv("GEMINI_API_KEY_6") or API_KEY), "name": "Tier 10 (Gemini)", "tier": 10}))
 
-# Tier 7: OpenRouter Secondary
-key7 = os.getenv("OPENROUTER_API_KEY_7")
-if key7: safe_init("Tier 7", lambda: ai_tiers.append({"client": OpenRouterClient(key7, os.getenv("OPENROUTER_MODEL_7")), "name": "Tier 7 (OR)", "tier": 7}))
-
-# Tier 8, 10, 12, 13: Groq
-for i, suffix in [(8, ""), (10, "_2"), (12, "_3"), (13, "_4")]:
-    key = os.getenv(f"GROQ_API_KEY{suffix}")
-    if key: safe_init(f"Tier {i}", lambda: ai_tiers.append({"client": GroqClient(key, os.getenv(f"GROQ_MODEL{suffix}")), "name": f"Tier {i} (Groq)", "tier": i}))
-
-# Tier 9, 14, 15, 16: GitHub
-for i, suffix in [(9, ""), (14, "_2"), (15, "_3"), (16, "_4")]:
+# Tier 11: GitHub
+for i, suffix, t_num in [(11, "", 11), (12, "_2", 12), (13, "_3", 13), (14, "_4", 14)]:
     key = os.getenv(f"GITHUB_ACCESS_TOKEN{suffix}")
-    if key: safe_init(f"Tier {i}", lambda: ai_tiers.append({"client": GitHubClient(key), "name": f"Tier {i} (GitHub)", "tier": i}))
+    if key: safe_init(f"Tier {t_num}", lambda: ai_tiers.append({"client": GitHubClient(key), "name": f"Tier {t_num} (GitHub)", "tier": t_num}))
 
-# Tier 11: Comet
+# Tier 15: Comet
 ckey = os.getenv("COMET_API_KEY")
-if ckey: safe_init("Tier 11", lambda: ai_tiers.append({"client": CometClient(ckey), "name": "Tier 11 (Comet)", "tier": 11}))
+if ckey: safe_init("Tier 15", lambda: ai_tiers.append({"client": CometClient(ckey), "name": "Tier 15 (Comet)", "tier": 15}))
 
-# Tier 17: Chutes
+# Tier 16: Chutes
 ckey = os.getenv("CHUTES_API_KEY")
-if ckey: safe_init("Tier 17", lambda: ai_tiers.append({"client": ChutesClient(ckey, os.getenv("CHUTES_MODEL")), "name": "Tier 17 (Chutes)", "tier": 17}))
+if ckey: safe_init("Tier 16", lambda: ai_tiers.append({"client": ChutesClient(ckey, os.getenv("CHUTES_MODEL")), "name": "Tier 16 (Chutes)", "tier": 16}))
+
+# Tier 17: OpenRouter Secondary 
+key7 = os.getenv("OPENROUTER_API_KEY_7")
+if key7: safe_init("Tier 17", lambda: ai_tiers.append({"client": OpenRouterClient(key7, os.getenv("OPENROUTER_MODEL_7")), "name": "Tier 17 (OR)", "tier": 17}))
 
 # Tier 18-21: Ollama
 for i, suffix in [(18, ""), (19, "_2"), (20, "_3"), (21, "_4")]:
@@ -378,6 +406,7 @@ kling_assistant_2 = safe_init("Kling Tier 2", lambda: KlingClient(os.getenv("KLI
 kling_assistant_3 = safe_init("Kling Tier 3", lambda: KlingClient(os.getenv("KLING_ACCESS_KEY_3"), os.getenv("KLING_SECRET_KEY_3"))) if os.getenv("KLING_ACCESS_KEY_3") else None
 kling_assistant_4 = safe_init("Kling Tier 4", lambda: KlingClient(os.getenv("KLING_ACCESS_KEY_4"), os.getenv("KLING_SECRET_KEY_4"))) if os.getenv("KLING_ACCESS_KEY_4") else None
 github_video_assistant = safe_init("GitHub Video", lambda: GitHubClient(os.getenv("GITHUB_ACCESS_TOKEN"))) if os.getenv("GITHUB_ACCESS_TOKEN") else None
+github_assistant = github_video_assistant
 replicate_assistant = safe_init("Replicate Primary", lambda: ReplicateClient(os.getenv("REPLICATE_API_TOKEN"), os.getenv("REPLICATE_MODEL") or "minimax/video-01")) if os.getenv("REPLICATE_API_TOKEN") else None
 replicate_assistant_2 = safe_init("Replicate Tier 2", lambda: ReplicateClient(os.getenv("REPLICATE_API_TOKEN_2"), os.getenv("REPLICATE_MODEL") or "minimax/video-01")) if os.getenv("REPLICATE_API_TOKEN_2") else None
 replicate_assistant_3 = safe_init("Replicate Tier 3", lambda: ReplicateClient(os.getenv("REPLICATE_API_TOKEN_3"), os.getenv("REPLICATE_MODEL") or "minimax/video-01")) if os.getenv("REPLICATE_API_TOKEN_3") else None
@@ -392,6 +421,120 @@ freepik_assistant_2 = safe_init("Freepik Tier 2", lambda: FreepikClient(os.geten
 freepik_assistant_3 = safe_init("Freepik Tier 3", lambda: FreepikClient(os.getenv("FREEPIK_API_KEY_3"))) if os.getenv("FREEPIK_API_KEY_3") else None
 freepik_assistant_4 = safe_init("Freepik Tier 4", lambda: FreepikClient(os.getenv("FREEPIK_API_KEY_4"))) if os.getenv("FREEPIK_API_KEY_4") else None
 huggingface_assistant = safe_init("HuggingFace", lambda: HuggingFaceClient(os.getenv("HUGGINGFACE_API_KEY"))) if os.getenv("HUGGINGFACE_API_KEY") else None
+
+def get_unified_ai_response(user_input, email, is_pro, file_data=None):
+    """
+    Unified AI response engine with multi-tier fallback and contextual awareness.
+    This is shared between the web chat (/ask) and the external API (/api/v1).
+    """
+    import time
+    start_time = time.time()
+    
+    # Fast Project Mode Logic
+    is_fast_project = "[Project mode]" in user_input
+    
+    # Context Injection: User Name
+    if email != 'guest':
+        try:
+            current_user_ctx = local_db.get_user_by_email(email)
+            if current_user_ctx and current_user_ctx.get('full_name'):
+                context_prefix = f"[System Context: The user's name is {current_user_ctx['full_name']}.]\n\n"
+                user_input = context_prefix + user_input
+        except Exception as e:
+            logger.error(f"Context injection error: {e}")
+
+    result = None
+    error_keywords = ["API Error", "trouble connecting to my brain", "I'm sorry, I couldn't get a response", "I couldn't get a response", "Rate Limit", "429"]
+    
+    # Process tiers
+    active_tiers = ai_tiers
+    if is_fast_project:
+        fast_tiers = [t for t in ai_tiers if "Groq" in t["name"]]
+        other_tiers = [t for t in ai_tiers if "Groq" not in t["name"]]
+        active_tiers = fast_tiers + other_tiers
+        logger.info("[OK] Fast Project Mode enabled - Prioritizing Groq Tiers")
+
+    for tier_info in active_tiers:
+        tier_name = tier_info["name"]
+        tier_client = tier_info["client"]
+        
+        try:
+            logger.info(f"[Processing] Attempting {tier_name}...")
+            result = tier_client.get_full_response(user_input, file_data=file_data)
+            
+            if result and not any(kw in result.get("response", "") for kw in error_keywords):
+                logger.info(f"[OK] {tier_name} succeeded!")
+                break
+            else:
+                logger.warning(f"[WARN] {tier_name} returned an error response. Trying next tier...")
+                result = None
+        except Exception as e:
+            logger.error(f"[FAIL] {tier_name} critical failure: {e}")
+            result = None
+    
+    if not result:
+        result = {"response": "I couldn't get a response. Please try again. 😊✨ 🌟🚀", "emotion": "Neutral"}
+    
+    raw_response = result.get("response", "")
+    
+    # Cleaning Logic
+    if isinstance(raw_response, str):
+        raw_response = raw_response.strip()
+        if (raw_response.startswith("{") or raw_response.startswith('```json\n{')) and '"' in raw_response:
+            try:
+                temp_resp = raw_response
+                if temp_resp.startswith('```json'):
+                    temp_resp = temp_resp.replace('```json', '').replace('```', '').strip()
+                cleaned_data = json.loads(temp_resp)
+                if isinstance(cleaned_data, dict):
+                    if "final" in cleaned_data:
+                        inner = cleaned_data["final"]
+                        raw_response = inner.get("response", str(inner)) if isinstance(inner, dict) else str(inner)
+                    elif "response" in cleaned_data:
+                        raw_response = cleaned_data.get("response", raw_response)
+            except: pass
+        
+        # Regex cleanup
+        import re
+        prefixes = [r'^\{"final":\s*\{"response":\s*"', r'^\{"response":\s*"', r'^AI:\s*', r'^Response:\s*']
+        for pref in prefixes: raw_response = re.sub(pref, '', raw_response, flags=re.IGNORECASE)
+        
+        json_garbage_patterns = [
+            r'\s*\)?\s*>?\s*```json\s*\{.*\}\s*```\s*$',
+            r'\s*\)?\s*>?\s*\{\s*"response"\s*:\s*".*\}\s*$',
+            r'[,]?\s*"?\s*emotion\s*"?\s*:\s*"[^"]*"\s*\}*$',
+            r'[,]?\s*"?\s*response\s*"?\s*:\s*"[^"]*"\s*\}*$',
+            r'"\s*,\s*"[^"]*"\s*:\s*"[^"]*"\s*\}*$',
+            r'"\s*\}\s*$', r'\}\s*$'
+        ]
+        for p in json_garbage_patterns: raw_response = re.sub(p, '', raw_response, flags=re.DOTALL).strip()
+        
+        if raw_response.startswith('"') and raw_response.endswith('"') and len(raw_response) > 1: raw_response = raw_response[1:-1]
+        elif raw_response.startswith('"'): raw_response = raw_response[1:]
+        elif raw_response.endswith('"'): raw_response = raw_response[:-1]
+        
+        while raw_response.startswith('{') or raw_response.endswith('}'):
+            if raw_response.startswith('{'): raw_response = raw_response[1:].strip()
+            if raw_response.endswith('}'): raw_response = raw_response[:-1].strip()
+            if not raw_response: break
+
+        raw_response = raw_response.replace('\\n', '\n').replace('\\"', '"').replace('\\t', '\t').strip()
+        if not raw_response: raw_response = "I have processed your request successfully."
+    
+    # Add Emojis
+    final_response = emoji_service.augment_text_with_emojis(raw_response, result.get("emotion", "Neutral"))
+    
+    # Log History
+    try:
+        docs_history_service.log_search(email=email, query=user_input, response=final_response)
+    except: pass
+    
+    time_taken = round(time.time() - start_time, 2)
+    return {
+        "response": final_response,
+        "emotion": result.get("emotion", "Neutral"),
+        "time_taken": time_taken
+    }
 
 @app.route('/health')
 def health():
@@ -1085,8 +1228,15 @@ def ask():
     user_input = data.get('prompt', '')
     if user_input is None:
         user_input = ''
-    
-    logger.info(f"Incoming /ask request: prompt='{user_input}', email='{data.get('email')}'")
+        
+    # Get language preference
+    language = data.get('lang', 'en')
+    if language == 'hi':
+        # Append Hindi instruction to prompt if not already there
+        if "हिंदी में उत्तर दें" not in user_input:
+            user_input = f"{user_input} (कृपया शुद्ध हिंदी में उत्तर दें)"
+            
+    logger.info(f"Incoming /ask request: prompt='{user_input}', lang='{language}', email='{data.get('email')}'")
 
     # Safe extraction of email and prompt
     user_email_data = data.get('email')
@@ -1302,7 +1452,8 @@ def ask():
             ("A1.art (Fallback)", a1_art_assistant),
             ("Hugging Face", huggingface_assistant),
             ("Stability AI", stability_assistant),
-            ("Imagen", imagen_assistant)
+            ("Imagen", imagen_assistant),
+            ("Last-Tier Failsafe", LastTierGenerator)
         ]
         image_assistants = [a for a in image_assistants if a is not None and a[1] is not None]
         
@@ -1365,7 +1516,8 @@ def ask():
             ("Veo Tier 3", veo_assistant_3),
             ("Veo Tier 4", veo_assistant_4),
             ("GitHub Models", github_assistant),
-            ("Hugging Face", huggingface_assistant)
+            ("Hugging Face", huggingface_assistant),
+            ("Last-Tier Failsafe", LastTierGenerator)
         ]
         
         # Extract prompt using word boundaries
@@ -1458,175 +1610,14 @@ def ask():
 
 
 
-    # Get combined response and emotion with 7-tier fallback logic
-    file_data = data.get('file')
-    
-    import time
-    start_time = time.time()
-    
-    # Fast Project Mode Logic
-    is_fast_project = "[FAST PROJECT MODE]" in user_input
-    
-    # Context Injection: User Name
-    # This helps the AI answer questions like "Write a poem about me" contextually
-    if email != 'guest':
-        try:
-            # Re-fetch user to ensure we have the latest name
-            current_user_ctx = local_db.get_user_by_email(email)
-            if current_user_ctx and current_user_ctx.get('full_name'):
-                # Prepend context in a way that models understand it's system info, not user speech
-                context_prefix = f"[System Context: The user's name is {current_user_ctx['full_name']}.]\n\n"
-                user_input = context_prefix + user_input
-        except Exception as e:
-            logger.error(f"Context injection error: {e}")
+    # Call Unified AI Engine
 
-    result = None
-    error_keywords = ["API Error", "trouble connecting to my brain", "I'm sorry, I couldn't get a response", "I couldn't get a response", "Rate Limit", "429"]
+    # Redirecting to Unified Engine...
     
-    # Process tiers
-    active_tiers = ai_tiers
-    if is_fast_project:
-        # Prioritize Groq (Tiers 8, 10, 12, 13) for lightning fast project answers
-        fast_tiers = [t for t in ai_tiers if "Groq" in t["name"]]
-        other_tiers = [t for t in ai_tiers if "Groq" not in t["name"]]
-        active_tiers = fast_tiers + other_tiers
-        logger.info("[OK] Fast Project Mode enabled - Prioritizing Groq Tiers")
-
-    # Try each AI tier in sequence
-    for tier_info in active_tiers:
-        tier_num = tier_info["tier"]
-        tier_name = tier_info["name"]
-        tier_client = tier_info["client"]
-        
-        try:
-            logger.info(f"[Processing] Attempting {tier_name}...")
-            result = tier_client.get_full_response(user_input, file_data=file_data)
-            
-            # Check if the response contains error indicators
-            if result and not any(kw in result.get("response", "") for kw in error_keywords):
-                logger.info(f"[OK] {tier_name} succeeded!")
-                break  # Success! Exit the loop
-            else:
-                logger.warning(f"[WARN] {tier_name} returned an error response. Trying next tier...")
-                result = None
-                
-        except Exception as e:
-            logger.error(f"[FAIL] {tier_name} critical failure: {e}")
-            result = None
     
-    # If all tiers failed, return a helpful error message
-    if not result:
-        logger.error("[FAIL] All AI tiers failed!")
-        result = {
-            "response": "I couldn't get a response. Please try again. 😊✨ 🌟🚀",
-            "emotion": "Neutral"
-        }
+    response_data = get_unified_ai_response(user_input, email, is_pro, file_data=data.get('file'))
+    return jsonify(response_data)
     
-    # Safety Check: If response is a raw JSON string (due to model behavior), clean it
-    raw_response = result.get("response", "")
-    
-    # Aggressive cleaning for nested JSON or prefixed responses
-    if isinstance(raw_response, str):
-        raw_response = raw_response.strip()
-        
-        # 1. Check for standard JSON structures first
-        if (raw_response.startswith("{") or raw_response.startswith('```json\n{')) and '"' in raw_response:
-            try:
-                import json
-                temp_resp = raw_response
-                if temp_resp.startswith('```json'):
-                    temp_resp = temp_resp.replace('```json', '').replace('```', '').strip()
-                
-                cleaned_data = json.loads(temp_resp)
-                if isinstance(cleaned_data, dict):
-                    if "final" in cleaned_data:
-                        inner = cleaned_data["final"]
-                        if isinstance(inner, dict):
-                            raw_response = inner.get("response", str(inner))
-                        else:
-                            raw_response = str(inner)
-                    elif "response" in cleaned_data:
-                        raw_response = cleaned_data.get("response", raw_response)
-            except:
-                pass
-        
-        # 2. Aggressive regex-based stripping of common failure patterns (leaked JSON fragments)
-        import re
-        
-        # Strip common AI-generated JSON prefixes
-        prefixes = [
-            r'^\{"final":\s*\{"response":\s*"',
-            r'^\{"response":\s*"',
-            r'^AI:\s*',
-            r'^Response:\s*'
-        ]
-        for pref in prefixes:
-            raw_response = re.sub(pref, '', raw_response, flags=re.IGNORECASE)
-        
-        # Strip trailing JSON garbage (handles cases like: " , "emotion": "Happy" }} )
-        # This catches any occurrence of "emotion": ... or "response": ... fragments at the end
-        # We look for a pattern that resembles a JSON key-value pair at the end of the string
-        json_garbage_patterns = [
-            # Catch trailing blocks like: )>```json { "response": "...", "emotion": "..." } ```
-            r'\s*\)?\s*>?\s*```json\s*\{.*\}\s*```\s*$',
-            # Catch trailing blocks without backticks: )> { "response": "...", ... }
-            r'\s*\)?\s*>?\s*\{\s*"response"\s*:\s*".*\}\s*$',
-            r'[,]?\s*"?\s*emotion\s*"?\s*:\s*"[^"]*"\s*\}*$',
-            r'[,]?\s*"?\s*response\s*"?\s*:\s*"[^"]*"\s*\}*$',
-            r'"\s*,\s*"[^"]*"\s*:\s*"[^"]*"\s*\}*$',
-            r'"\s*\}\s*$',
-            r'\}\s*$'
-        ]
-        
-        for p in json_garbage_patterns:
-            raw_response = re.sub(p, '', raw_response, flags=re.DOTALL).strip()
-        
-        # Final cleanup: if we're left with a leading or trailing quote that was part of the JSON, remove it
-        if raw_response.startswith('"') and raw_response.endswith('"') and len(raw_response) > 1:
-            raw_response = raw_response[1:-1]
-        elif raw_response.startswith('"'):
-             raw_response = raw_response[1:]
-        elif raw_response.endswith('"'):
-            raw_response = raw_response[:-1]
-        
-        # Nuclear option: remove any standing { or } at the very start or end
-        # (This handles the user's specific "{ remove" request)
-        raw_response = raw_response.strip()
-        while raw_response.startswith('{') or raw_response.endswith('}'):
-            if raw_response.startswith('{'): raw_response = raw_response[1:].strip()
-            if raw_response.endswith('}'): raw_response = raw_response[:-1].strip()
-            if not raw_response: break
-
-        # Additional cleanup for escaped characters if they were left raw
-        raw_response = raw_response.replace('\\n', '\n').replace('\\"', '"').replace('\\t', '\t')
-        
-        raw_response = raw_response.strip()
-        
-        # If after all cleaning we have nothing, provide a generic success message
-        if not raw_response:
-             raw_response = "I have processed your request successfully."
-    
-    # Supplement response with emojis from emoji-api.com
-    final_response = emoji_service.augment_text_with_emojis(raw_response, result.get("emotion", "Neutral"))
-    
-    # Send to Google Docs History Service
-    try:
-        # We use a non-blocking approach (or just a short timeout in the service)
-        docs_history_service.log_search(
-            email=email,
-            query=data.get('prompt', ''),
-            response=final_response
-        )
-    except Exception as log_err:
-        logger.error(f"Failed to log history to Google Docs: {log_err}")
-    
-    time_taken = round(time.time() - start_time, 2)
-    
-    return jsonify({
-        "response": final_response,
-        "emotion": result.get("emotion", "Neutral"),
-        "time_taken": time_taken
-    })
 
 
 @app.route('/enhance_image', methods=['POST'])
@@ -1665,8 +1656,16 @@ def enhance_image():
 
         # If all failed, try PicWish
         if not enhanced_image and picwish_assistant:
-            logger.info("[Image] Previous services failed, trying PicWish...")
+            logger.info(f"[Image] Previous services failed, trying PicWish...")
             enhanced_image = picwish_assistant.upscale_image(image_data)
+            
+        # Final Fallback: Local Image Enhancer (OpenCV/Pillow)
+        if not enhanced_image:
+            logger.info("[Image] All external services failed, using Local AI Enhancer...")
+            try:
+                enhanced_image = ImageEnhancer.enhance_base64_image(image_data)
+            except Exception as le:
+                logger.error(f"[FAIL] Local Enhancer failed: {le}")
         
         if enhanced_image:
             return jsonify({
@@ -1678,6 +1677,32 @@ def enhance_image():
             
     except Exception as e:
         logger.error(f"Enhance image error: {e}")
+        return jsonify({"error": str(e)}), 500
+
+@app.route('/tts', methods=['POST'])
+def tts():
+    """
+    Generate speech from text using GlobleTTSService.
+    """
+    if not GlobleTTSService:
+        return jsonify({"error": "TTS service not configured"}), 500
+    try:
+        data = request.json
+        text, voice, lang = data.get('text', ''), data.get('voice'), data.get('lang', 'en')
+        if not text: return jsonify({"error": "No text provided"}), 400
+        
+        audio = None
+        if lang == 'hi' and HindiTTSService:
+            # Use specialized Hindi service
+            audio = HindiTTSService.generate_hindi_speech_base64(text)
+        elif GlobleTTSService:
+            # Use general service
+            audio = GlobleTTSService.generate_speech_base64(text, lang=lang, voice=voice)
+            
+        if audio: return jsonify({"success": True, "audio": audio}), 200
+        return jsonify({"error": "Failed to generate speech"}), 500
+    except Exception as e:
+        logger.error(f"TTS error: {e}")
         return jsonify({"error": str(e)}), 500
 
 @app.route('/submit_payment', methods=['POST'])
@@ -1901,10 +1926,10 @@ def admin_upgrade_user():
         }), 500
 
 
-# Register Globle-1 API Blueprint (Commented out - missing module)
-# from globle_api import globle_api
-# app.register_blueprint(globle_api, url_prefix='/api')
-# logger.info("[OK] Globle-1 API registered at /api/v1/*")
+# Register Globle-1 API Blueprint
+from globle_api import globle_api
+app.register_blueprint(globle_api, url_prefix='/api')
+logger.info("[OK] Globle-1 API registered at /api/v1/*")
 
 @app.route('/download_media')
 def download_media():

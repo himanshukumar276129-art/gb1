@@ -32,13 +32,13 @@ class FreepikClient:
             if 'data' in data and isinstance(data['data'], list) and len(data['data']) > 0:
                 img_obj = data['data'][0]
                 if 'base64' in img_obj:
-                    return f"data:image/png;base64,{img_obj['base64']}"
+                    return f"data:image/jpeg;base64,{img_obj['base64']}"
                 elif 'url' in img_obj:
                     return img_obj['url']
             
             # Check for direct base64
             if 'base64' in data:
-                 return f"data:image/png;base64,{data['base64']}"
+                 return f"data:image/jpeg;base64,{data['base64']}"
                  
             print(f"Freepik response did not contain expected image data: {data.keys()}")
             return None

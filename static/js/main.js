@@ -388,15 +388,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const settingsNavBtn = document.getElementById('settings-nav-btn');
     if (settingsNavBtn) {
         settingsNavBtn.addEventListener('click', () => {
-            const settingsTrigger = document.getElementById('settings-trigger');
-            if (settingsTrigger) {
-                settingsTrigger.click();
-            }
-            // If the above doesn't open the menu, show user-menu directly
-            const userMenu = document.getElementById('user-menu');
-            if (userMenu) {
-                userMenu.style.display = userMenu.style.display === 'none' ? 'block' : 'none';
-            }
+            window.location.href = '/settings';
         });
     }
 
@@ -500,40 +492,32 @@ document.addEventListener('DOMContentLoaded', () => {
             const contentDiv = messageDiv.querySelector('.message-content');
             const actionsDiv = messageDiv.querySelector('.message-actions');
 
-            // Typewriter effect logic
-            if (skipTypewriter || text.includes('```')) {
-                // For code generation, we render fully or use a faster reveal
+            // Instant rendering for Images, Videos, or Specific HTML/Markdown tags to avoid typewriter lag
+            if (skipTypewriter || text.includes('```') || text.includes('![') || text.includes('data:image/') || (text.includes('<') && text.includes('>'))) {
                 contentDiv.innerHTML = marked.parse(text);
                 actionsDiv.style.opacity = '1';
                 finalizeMessage();
             } else {
-                // line-by-line reveal
+                // line-by-line reveal for standard text
                 const lines = text.split('\n');
                 let i = 0;
-                const speed = 80; // milliseconds per line
-
-                // If text contains HTML (like video), don't typewriter it or it breaks tags
-                if (text.includes('<') && text.includes('>')) {
-                    contentDiv.innerHTML = text;
-                    actionsDiv.style.opacity = '1';
-                    finalizeMessage();
-                } else {
-                    contentDiv.classList.add('typewriter-cursor');
-                    function typeWriter() {
-                        if (i < lines.length) {
-                            const currentBatch = lines.slice(0, i + 1).join('\n');
-                            contentDiv.innerHTML = marked.parse(currentBatch);
-                            i++;
-                            chatWrapper.scrollTop = chatWrapper.scrollHeight;
-                            setTimeout(typeWriter, speed);
-                        } else {
-                            contentDiv.classList.remove('typewriter-cursor');
-                            actionsDiv.style.opacity = '1';
-                            finalizeMessage();
-                        }
+                const speed = 5; // milliseconds per line (FASTER)
+                
+                contentDiv.classList.add('typewriter-cursor');
+                function typeWriter() {
+                    if (i < lines.length) {
+                        const currentBatch = lines.slice(0, i + 1).join('\n');
+                        contentDiv.innerHTML = marked.parse(currentBatch);
+                        i++;
+                        chatWrapper.scrollTop = chatWrapper.scrollHeight;
+                        setTimeout(typeWriter, speed);
+                    } else {
+                        contentDiv.classList.remove('typewriter-cursor');
+                        actionsDiv.style.opacity = '1';
+                        finalizeMessage();
                     }
-                    typeWriter();
                 }
+                typeWriter();
             }
 
             function finalizeMessage() {
@@ -612,7 +596,11 @@ document.addEventListener('DOMContentLoaded', () => {
                 // Add listeners for the buttons
                 const speakBtn = messageDiv.querySelector('.speak-btn');
                 if (speakBtn) {
-                    speakBtn.addEventListener('click', () => voiceAssistant.speak(text));
+                    speakBtn.addEventListener('click', () => {
+                        const langSelect = document.getElementById('response-lang');
+                        const selectedLang = langSelect ? langSelect.value : 'en';
+                        voiceAssistant.speak(text, selectedLang);
+                    });
                 }
                 const copyBtn = messageDiv.querySelector('.copy-btn');
                 if (copyBtn) {
@@ -768,9 +756,11 @@ document.addEventListener('DOMContentLoaded', () => {
         const displayPrompt = attachedFile ? (prompt || "Attached File") : prompt;
         addMessage(displayPrompt, false);
 
-        // Hide preview
+        // Hide preview and reset capsule state
         filePreviewContainer.classList.add('hidden');
         filePreviewContainer.innerHTML = '';
+        const inputCapsule = document.querySelector('.input-bar-capsule');
+        if (inputCapsule) inputCapsule.classList.remove('has-attachment');
 
         const thinkingDiv = document.createElement('div');
         thinkingDiv.classList.add('message', 'ai-message', 'thinking');
@@ -799,9 +789,17 @@ document.addEventListener('DOMContentLoaded', () => {
 
         try {
             const user = JSON.parse(localStorage.getItem('user'));
+            attachedFile = null; // Clear after prep
+            
+            // Get selected language
+            const langSelect = document.getElementById('response-lang');
+            const selectedLang = langSelect ? langSelect.value : 'en';
+
+            console.log("📤 Sending message to /ask (language:", selectedLang, ")...");
             const payload = {
                 prompt: prompt,
                 email: user ? user.email : 'guest',
+                lang: selectedLang,
                 file: attachedFile ? {
                     name: attachedFile.name,
                     type: attachedFile.type,
@@ -811,27 +809,54 @@ document.addEventListener('DOMContentLoaded', () => {
 
             attachedFile = null; // Clear after prep
 
+            console.log("📤 Sending message to /ask...");
             const response = await fetch('/ask', {
                 method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
+                headers: { 
+                    'Content-Type': 'application/json',
+                    'Accept': 'application/json'
+                },
                 body: JSON.stringify(payload),
             });
 
-            const data = await response.json();
+            console.log("📥 Received response status:", response.status);
+            let data;
+            if (!response.ok) {
+                try {
+                    data = await response.json();
+                } catch (e) {
+                    throw new Error(`Server returned status ${response.status}. Connection might have been interrupted.`);
+                }
+                if (data && data.error) throw new Error(data.error);
+                throw new Error(`Server returned status ${response.status}`);
+            }
+
+            try {
+                data = await response.json();
+            } catch (e) {
+                throw new Error("Invalid response from server. Check server logs or try again.");
+            }
             chatContainer.removeChild(thinkingDiv);
 
             // Safety check for response text
             let aiResponseText = data.response;
             if (!aiResponseText || typeof aiResponseText !== 'string' || aiResponseText.trim() === "") {
-                aiResponseText = "I'm sorry, I'm having trouble processing your request. Please try again.";
+                aiResponseText = "I'm sorry, I encountered an issue while generating a response. Please try again.";
             }
 
             addMessage(aiResponseText, true, data.emotion, false, data.time_taken);
 
         } catch (error) {
-            console.error('Error:', error);
+            console.error('Fetch Error Details:', error);
             if (chatContainer.contains(thinkingDiv)) chatContainer.removeChild(thinkingDiv);
-            addMessage("I'm sorry, I encountered an internal error. Please check if the server is running.");
+            
+            let errorMsg = "I'm sorry, I encountered a network error.";
+            if (error.name === 'TypeError' && error.message === 'Failed to fetch') {
+                errorMsg += " This looks like a connection blockage. Please ensure the server is running and try refreshing the page.";
+            } else {
+                errorMsg += ` Detail: ${error.message}`;
+            }
+            addMessage(errorMsg);
         } finally {
             isGenerating = false;
             updateSendButtonState();
@@ -928,6 +953,9 @@ document.addEventListener('DOMContentLoaded', () => {
 
                     // Show compact icon-only preview
                     filePreviewContainer.classList.remove('hidden');
+                    const inputCapsule = document.querySelector('.input-bar-capsule');
+                    if (inputCapsule) inputCapsule.classList.add('has-attachment');
+
                     filePreviewContainer.innerHTML = `
                         <div class="file-preview-item" data-filename="${files.length} files attached">
                             <div class="file-icon archive">📦</div>
@@ -942,6 +970,7 @@ document.addEventListener('DOMContentLoaded', () => {
                         filePreviewContainer.innerHTML = '';
                         fileAttachInput.value = '';
                         userInput.placeholder = "Message GlobleXGPT...";
+                        if (inputCapsule) inputCapsule.classList.remove('has-attachment');
                     });
 
                     userInput.placeholder = "Ask about these files...";
@@ -966,6 +995,8 @@ document.addEventListener('DOMContentLoaded', () => {
 
                 // Show compact icon-only preview
                 filePreviewContainer.classList.remove('hidden');
+                const inputCapsule = document.querySelector('.input-bar-capsule');
+                if (inputCapsule) inputCapsule.classList.add('has-attachment');
 
                 if (isImage) {
                     // For images, show thumbnail with search indicator
@@ -999,12 +1030,32 @@ document.addEventListener('DOMContentLoaded', () => {
                     userInput.placeholder = "Search for similar images or ask about this image...";
                 } else {
                     // For other files, show icon only
+                    const isPdf = file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf');
                     filePreviewContainer.innerHTML = `
                         <div class="file-preview-item" data-filename="${file.name}">
                             <div class="file-icon ${fileInfo.class}">${fileInfo.icon}</div>
+                            ${isPdf ? `
+                            <button class="image-enhance-btn" id="convert-pdf-btn" style="background: var(--accent-purple); color: white; border: none; border-radius: 8px; padding: 4px 10px; font-size: 0.75rem; cursor: pointer; display: flex; align-items: center; gap: 5px; position: absolute; bottom: 5px; left: 5px; z-index: 10;">
+                                <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2">
+                                    <path d="M4 14l6-6 6 6M12 2v10"/>
+                                </svg>
+                                <span>Convert to JPG</span>
+                            </button>
+                            ` : ''}
                             <button class="file-remove-btn">×</button>
                         </div>
                     `;
+
+                    if (isPdf) {
+                        const convertBtn = filePreviewContainer.querySelector('#convert-pdf-btn');
+                        if (convertBtn) {
+                            convertBtn.addEventListener('click', (e) => {
+                                e.stopPropagation();
+                                userInput.value = "Convert to JPG";
+                                handleSendMessage();
+                            });
+                        }
+                    }
                     userInput.placeholder = "Ask about this file...";
                 }
 
@@ -1014,6 +1065,8 @@ document.addEventListener('DOMContentLoaded', () => {
                     filePreviewContainer.innerHTML = '';
                     fileAttachInput.value = '';
                     userInput.placeholder = "Message GlobleXGPT...";
+                    const inputCapsule = document.querySelector('.input-bar-capsule');
+                    if (inputCapsule) inputCapsule.classList.remove('has-attachment');
                 });
 
                 userInput.focus();

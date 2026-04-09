@@ -35,7 +35,7 @@ class StabilityClient:
                 data = response.json()
                 base64_data = data.get('image')
                 if base64_data:
-                    return f"data:image/png;base64,{base64_data}"
+                    return f"data:image/jpeg;base64,{base64_data}"
             else:
                 print(f"Stability API Error {response.status_code}: {response.text}")
                 # Fallback to older v1 if v2 fails for some reason or just return None

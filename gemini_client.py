@@ -105,6 +105,15 @@ class GeminiClient:
                         "mime_type": file_type,
                         "data": image_bytes
                     })
+                elif file_type == 'application/pdf':
+                    # It's a PDF, decode base64 and pass with correct mime_type
+                    base64_data = file_data.get('data').split(',')[-1]
+                    import base64
+                    pdf_bytes = base64.b64decode(base64_data)
+                    content_parts.append({
+                        "mime_type": "application/pdf",
+                        "data": pdf_bytes
+                    })
                 else:
                     # Generic fallback
                     content_parts[0] += f"\n[Attached File: {file_data.get('name')}]"

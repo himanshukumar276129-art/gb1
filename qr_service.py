@@ -30,6 +30,6 @@ class QRService:
         img_str = base64.b64encode(buffered.getvalue()).decode()
         
         # Return as data URL
-        return f"data:image/png;base64,{img_str}"
+        return f"data:image/jpeg;base64,{img_str}"
 
 qr_service = QRService()
